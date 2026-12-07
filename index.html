@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budget Pacing and Reallocation</title>
+<style>
+/* VOICE: plain finance tool, no narrative.
+   IDEA: a planning worksheet with live results.
+   PICTURE: allocation curve and budget bars, each with its table.
+   COLOUR and TYPE: white, ink, one navy accent; green/red only for pass/fail. Inter.
+   LAYOUT: results row, allocation, assumptions, spend path, options. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--ink:light-dark(#111418,#e8eaed);--mute:light-dark(#5f6670,#9aa1ab);--line:light-dark(#e4e7eb,#262a31);--soft:light-dark(#f5f7fa,#171a20);--acc:light-dark(#2f5597,#8fb0e6);--navy:light-dark(#1f3864,#a9c1ee);--ghost:light-dark(#cfd6e0,#2c313a);--ok:light-dark(#0b7a4b,#3ccf8e);--bad:light-dark(#c0392b,#ff7a6b);--amb:light-dark(#c77700,#f0a640)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Arial,"Liberation Sans",Helvetica,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+section{padding:34px 0 8px}li{break-inside:avoid}
+h1{font-size:28px;font-weight:600;margin:0;line-height:1.15}h2{font-size:17px;font-weight:700;margin:0 0 14px;color:var(--navy)}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.num,td,th{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hdr{background:light-dark(#1f3864,#14223d);padding:34px 0 30px}
+.hdr h1{color:#fff}.hdr .sub{color:#c8d4ea}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.kpi{padding:14px 18px;border-radius:8px;background:var(--bg);border-top:4px solid #2f5597;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.kpi.good{border-top-color:var(--ok);background:light-dark(#effaf4,#10241a)}
+.kpi.warn{border-top-color:var(--bad);background:light-dark(#fdf0ee,#2a1513)}
+.kpi.info{background:light-dark(#e3ecfa,#151d2c)}
+.kpi .k{font-size:12.5px;color:var(--mute)}.kpi .v{font-size:26px;font-weight:600;line-height:1.25;white-space:nowrap}
+.kpi .s{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="hdr"><div class="wrap">
+  <h1>Budget pacing and reallocation, days 21–30</h1>
+  <p class="sub">Google Ads · Duty Supply and Workwear Direct · 6 campaigns. Paid CAC = spend ÷ deduplicated first-time buyers. All figures recalculate from the inputs.</p>
+  <div class="kpis">
+    <div class="kpi"><div class="k">Projected EOM spend</div><div class="v" id="kSpend"></div><div class="s" id="kSpendS"></div></div>
+    <div class="kpi"><div class="k">Blended paid CAC</div><div class="v" id="kCost"></div><div class="s" id="kCostS"></div></div>
+    <div class="kpi info"><div class="k">New customers, month</div><div class="v" id="kBuy"></div><div class="s" id="kBuyS"></div></div>
+    <div class="kpi info"><div class="k">Avg. daily budget from day <span id="kDay">22</span></div><div class="v" id="kDaily"></div><div class="s" id="kDailyS"></div></div>
+  </div>
+</div></header>
+
+<style>
+.ctrl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:12px;align-items:center}
+.ctrl .e{font-size:13px;color:var(--mute);white-space:nowrap}
+input[type=range]{width:100%;height:36px;accent-color:var(--acc)}
+button{font:600 14px Arial,Helvetica,sans-serif;height:36px;padding:0 14px;border-radius:5px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.p{background:#1f3864;border-color:#1f3864;color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.delta{display:flex;gap:22px;flex-wrap:wrap;font-size:13.5px;color:var(--mute);margin:10px 0 0}
+.delta b{color:var(--ink);font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;margin-top:22px}
+.ct{font-size:13.5px;font-weight:600;margin:0 0 8px}
+.fig{position:relative;height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.bars{display:grid;gap:9px;padding-top:4px}
+.br{display:grid;grid-template-columns:10.5em minmax(0,1fr) 4.6em;gap:10px;align-items:center;font-size:13px}
+.trk{position:relative;height:16px;min-width:120px}.trk i,.trk b{position:absolute;left:0;top:0;bottom:0;border-radius:0 3px 3px 0}
+.trk i{background:var(--ghost)}.trk b{top:4px;bottom:4px;transition:width .12s linear}
+.br .v{text-align:right;white-space:nowrap}.br>span:first-child{white-space:nowrap}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);margin-top:10px}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c);vertical-align:-1px}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+@media(max-width:560px){.ctrl{grid-template-columns:1fr 1fr}.ctrl input{grid-column:1/-1;order:-1}.br{grid-template-columns:7em minmax(0,1fr) 4.4em}}
+</style>
+<section class="wrap">
+  <h2>Reallocation scenario</h2>
+  <p class="sub" style="margin:-8px 0 14px">Click <b style="color:var(--ink)">Play optimization</b> to watch budget move from Brand and PMax to the $40 campaigns, or drag the slider. The KPIs, charts, tables and pacing line update at each step.</p>
+  <div class="ctrl">
+    <span class="e">Pro-rata cut</span>
+    <input type="range" id="t" min="0" max="100" value="100" aria-label="Reallocation, 0 is pro-rata cut and 100 is full reallocation">
+    <span class="e">Full reallocation</span>
+    <button class="p" id="play">▶ Play optimization</button><button id="reset">Reset</button>
+  </div>
+  <div class="delta" id="delta"></div>
+  <div class="two">
+    <div>
+      <p class="ct">Blended paid CAC vs new customers</p>
+      <div class="fig" id="f1"><svg id="s1" role="img" aria-label="Blended paid CAC against new customers"></svg></div>
+    </div>
+    <div>
+      <p class="ct">Reallocation steps</p>
+      <div class="scroll"><table><thead><tr><th>Reallocation</th><th>Proj. EOM spend</th><th>New customers</th><th>Paid CAC</th><th>Status</th></tr></thead><tbody id="tLev"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;font-size:12px;color:#fff;background:#1f3864;vertical-align:bottom}thead th:first-child{border-radius:5px 0 0 0}thead th:last-child{border-radius:0 5px 0 0}
+tbody tr:nth-child(even) td{background:var(--soft)}
+tbody td{border-bottom:1px solid var(--line)}
+tbody tr.hi td{background:light-dark(#dcf2e6,#123222);font-weight:600}
+tfoot td{font-weight:600;border-top:2px solid #1f3864}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600}.pill.ok{background:light-dark(#dcf2e6,#123222)}.pill.bad{background:light-dark(#fbe3df,#3a1a16)}.pill.amb{background:light-dark(#fdf0e2,#33240c);color:var(--amb)}
+.pos{color:var(--ok)!important}.neg{color:var(--bad)!important}
+.tw{margin-top:18px}
+</style>
+<section class="wrap">
+  <h2>Campaign budgets</h2>
+  <div class="scroll"><table><thead><tr><th>Campaign</th><th>Role</th><th>Paid CAC</th><th>ROAS</th><th>Current daily</th><th style="width:28%;text-align:left">Current vs proposed</th><th>Proposed daily</th><th>Δ daily</th><th>New cust. / day</th></tr></thead><tbody id="tb"></tbody><tfoot id="tf"></tfoot></table></div>
+  <div class="key"><span style="--c:var(--ghost)">Current</span><span style="--c:var(--amb)">Floor (Brand, PMax)</span><span style="--c:var(--acc)">Growth (Non-brand, Shopping)</span></div>
+</section>
+
+<section class="wrap">
+  <h2>Scenario comparison</h2>
+  <div class="scroll"><table><thead><tr><th>Scenario</th><th>Avg. daily budget</th><th>Proj. EOM spend</th><th>Headroom to cap</th><th>New customers</th><th>Paid CAC</th><th>Attributed revenue, rest of month</th><th>Status</th></tr></thead><tbody id="tOpt"></tbody></table></div>
+</section>
+
+<style>
+.ins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 28px}
+.in .r{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.in label{color:var(--mute)}.in .r span{font-weight:600;white-space:nowrap}
+.cb{display:flex;align-items:center;gap:9px;font-size:13px;min-height:36px}
+.cb input{width:17px;height:17px;accent-color:var(--acc)}
+@media(max-width:900px){.ins{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.ins{grid-template-columns:1fr}}
+</style>
+<section class="wrap">
+  <h2>Inputs</h2>
+  <div class="ins" id="ins" style="background:light-dark(#e3ecfa,#151b26);border:1px solid light-dark(#c9d6ee,#243049);border-radius:8px;padding:18px 20px"></div>
+</section>
+
+<section class="wrap">
+  <h2>Pacing: cumulative spend vs cap</h2>
+  <div class="two" style="margin-top:0">
+    <div>
+      <div class="fig" id="f2"><svg id="s2" role="img" aria-label="Cumulative spend against the spend cap"></svg></div>
+      <div class="key"><span style="--c:var(--bad)">Current run-rate</span><span style="--c:var(--acc)">Plan</span><span style="--c:var(--ink)">Spend cap (dashed)</span></div>
+    </div>
+    <div class="scroll"><table><thead><tr><th>Day</th><th>Run-rate</th><th>Plan</th><th>Headroom to cap</th></tr></thead><tbody id="tDay"></tbody></table></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Methodology</h2>
+  <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--mute);columns:2 340px;column-gap:36px">
+    <li>Source: Campaigns.csv and Search_Terms.csv, days 1–20 (fictional work-sample data; conversions mature).</li>
+    <li>Paid CAC = spend ÷ deduplicated first-time buyers, each assigned to one campaign.</li>
+    <li>Each campaign holds its days 1–20 paid CAC at the new budget (conservative: cuts usually remove the least efficient clicks). Excluded "repair" spend is removed from DS-102.</li>
+    <li>Brand and PMax run at a fixed floor; the remainder is split pro rata across Non-brand and Shopping, rounded down to $10.</li>
+    <li>Day 21 runs on current budgets unless same-day change is selected. Pacing buffer covers daily overdelivery (up to 2x) and reporting lag.</li>
+  </ul>
+</section>
+
+<script>
+{
+const C=[
+ {id:"DS-101",n:"DS-101 Brand",ty:"Search",b:600,s:12000,r:162000,f:135,m:true},
+ {id:"DS-102",n:"DS-102 Duty Boots",ty:"Search",b:2600,s:52000,r:208000,f:1300,m:false,waste:2100},
+ {id:"DS-103",n:"DS-103 Uniforms",ty:"PMax",b:1600,s:32000,r:160000,f:460,m:true},
+ {id:"WD-201",n:"WD-201 Brand",ty:"Search",b:500,s:10000,r:140000,f:110,m:true},
+ {id:"WD-202",n:"WD-202 Safety Toe",ty:"Search",b:2300,s:46000,r:193200,f:1150,m:false},
+ {id:"WD-203",n:"WD-203 Shopping",ty:"Shopping",b:3400,s:68000,r:258400,f:1700,m:false}];
+const SPENT=220000,BUY0=4855,DAYS=30,EL=20,SUMB=11000;
+const D0={ceil:300000,buf:2000,tgt:45,today:false,repair:true,"DS-101":250,"DS-103":400,"WD-201":200};
+let P={...D0},T=1;
+const $=id=>document.getElementById(id);
+const usd=(v,d=0)=>(v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const INS=[["ceil","Monthly spend cap",250000,350000,5000,v=>usd(v)],["buf","Pacing buffer",0,10000,500,v=>usd(v)],["tgt","Paid CAC target",40,50,0.5,v=>usd(v,2)],
+ ["DS-101","DS-101 Brand floor",0,600,10,v=>usd(v)],["WD-201","WD-201 Brand floor",0,500,10,v=>usd(v)],["DS-103","DS-103 PMax floor",0,1600,10,v=>usd(v)]];
+$("ins").innerHTML=INS.map(([k,l,a,b,st])=>`<div class="in"><div class="r"><label for="i_${k}">${l}</label><span id="v_${k}"></span></div><input type="range" id="i_${k}" min="${a}" max="${b}" step="${st}"></div>`).join("")+
+ `<label class="cb"><input type="checkbox" id="i_today">Same-day budget change (day 21)</label><label class="cb"><input type="checkbox" id="i_repair">Phrase negative "repair" (DS-102)</label>`;
+
+function model(t,o){
+  const Q=o?{...P,...o}:P;
+  const old=Q.today?0:1,nd=DAYS-EL-old;
+  const cost=C.map(c=>(c.s-(Q.repair&&c.waste?c.waste:0))/c.f),base=C.map(c=>c.s/c.f);
+  const avail=(Q.ceil-SPENT-SUMB*old-Q.buf)/nd;
+  const mt=C.reduce((a,c)=>a+(c.m?Q[c.id]:0),0),gB=C.reduce((a,c)=>a+(c.m?0:c.b),0);
+  const rec=C.map(c=>c.m?Q[c.id]:Math.floor(Math.max(0,avail-mt)*c.b/gB/10)*10);
+  const tot=rec.reduce((a,v)=>a+v,0);
+  const al=C.map((c,i)=>(1-t)*c.b*tot/SUMB+t*rec[i]);
+  const buyers=BUY0+old*C.reduce((a,c,i)=>a+c.b/base[i],0)+nd*al.reduce((a,v,i)=>a+v/cost[i],0);
+  const spend=SPENT+SUMB*old+nd*tot;
+  return {old,nd,avail,al,tot,buyers,spend,cpb:spend/buyers,cost,rev:nd*al.reduce((a,v,i)=>a+v*C[i].r/C[i].s,0)};
+}
+const verdict=(sp,cp)=>sp>P.ceil?'<span class="pill bad">Over cap</span>':cp>P.tgt?'<span class="pill bad">Over CAC</span>':'<span class="pill ok">Within</span>';
+
+function axisY(g,L,W,R,Y,y0,y1,fmt){for(let k=0;k<=4;k++){const v=y0+(y1-y0)*k/4;g.push(`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11.5" fill="${css('--mute')}">${fmt(v)}</text>`)}}
+
+function drawCurve(){
+  const s=$("s1"),W=s.clientWidth,H=s.clientHeight;if(!W)return;s.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const pts=[];for(let i=0;i<=50;i++){const m=model(i/50);pts.push([m.buyers,m.cpb])}
+  const cur=model(T),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]).concat(P.tgt);
+  const x0=Math.min(...xs)-12,x1=Math.max(...xs)+12,y0=Math.min(...ys)-.15,y1=Math.max(...ys)+.15,n=W<520?2:4;
+  const L=66,R=14,Tp=12,B=42,X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>Tp+(y1-v)/(y1-y0)*(H-Tp-B),g=[],mu=css('--mute'),ink=css('--ink');
+  axisY(g,L,W,R,Y,y0,y1,v=>"$"+v.toFixed(2));
+  g.push(`<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="${mu}"/>`);
+  for(let k=0;k<=n;k++){const v=x0+(x1-x0)*k/n;g.push(`<line x1="${X(v)}" x2="${X(v)}" y1="${H-B}" y2="${H-B+4}" stroke="${mu}"/><text x="${X(v)}" y="${H-B+17}" text-anchor="middle" font-size="11.5" fill="${mu}">${Math.round(v).toLocaleString()}</text>`)}
+  g.push(`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle" font-size="11.5" fill="${mu}">New customers, month</text>`);
+  g.push(`<text transform="translate(12 ${(Tp+H-B)/2}) rotate(-90)" text-anchor="middle" font-size="11.5" fill="${mu}">Blended paid CAC</text>`);
+  const ty=Math.min(Math.max(Y(P.tgt),Tp),H-B);
+  g.push(`<rect x="${L}" y="${ty}" width="${W-L-R}" height="${H-B-ty}" fill="${css('--ok')}" opacity=".10"/><rect x="${L}" y="${Tp}" width="${W-L-R}" height="${ty-Tp}" fill="${css('--bad')}" opacity=".07"/>`);
+  g.push(`<text x="${L+8}" y="${H-B-8}" font-size="11.5" font-weight="600" fill="${css('--ok')}">Within target</text><text x="${W-R-8}" y="${Tp+16}" text-anchor="end" font-size="11.5" font-weight="600" fill="${css('--bad')}">Over target</text>`);
+  g.push(`<line x1="${L}" x2="${W-R}" y1="${ty}" y2="${ty}" stroke="${ink}" stroke-dasharray="4 4" stroke-width="1"/><text x="${W-R}" y="${ty-6}" text-anchor="end" font-size="11.5" font-weight="600" fill="${ink}">CAC target ${usd(P.tgt,2)}</text>`);
+  g.push(`<polyline fill="none" stroke="${css('--acc')}" stroke-width="2" points="${pts.map(p=>X(p[0])+","+Y(p[1])).join(" ")}"/>`);
+  [0,25,50,75,100].forEach(k=>{const p=pts[Math.round(k/2)];g.push(`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${css('--bg')}" stroke="${css('--acc')}" stroke-width="1.5"/>`)});
+  g.push(`<text x="${X(pts[0][0])}" y="${Y(pts[0][1])-10}" text-anchor="start" font-size="11.5" fill="${mu}">Pro-rata cut</text>`);
+  g.push(`<text x="${X(pts[50][0])}" y="${Y(pts[50][1])+20}" text-anchor="end" font-size="11.5" fill="${mu}">Full reallocation</text>`);
+  const ok=cur.spend<=P.ceil&&cur.cpb<=P.tgt;
+  g.push(`<circle cx="${X(cur.buyers)}" cy="${Y(cur.cpb)}" r="6" fill="${css(ok?'--ok':'--bad')}" stroke="${css('--bg')}" stroke-width="2"/>`);
+  s.innerHTML=g.join("");
+}
+function drawPath(m){
+  const s=$("s2"),W=s.clientWidth,H=s.clientHeight;if(!W)return;s.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const days=[...Array(11)].map((_,i)=>20+i),pace=days.map(d=>SPENT+SUMB*(d-20));
+  let c=SPENT;const plan=days.map(d=>{if(d>20)c+=(d<=20+m.old?SUMB:m.tot);return c});
+  const y0=210000,y1=Math.max(pace[10],P.ceil)+10000,L=66,R=W<520?14:112,Tp=12,B=42,g=[],mu=css('--mute'),ink=css('--ink');
+  const X=d=>L+(d-20)/10*(W-L-R),Y=v=>Tp+(y1-v)/(y1-y0)*(H-Tp-B);
+  axisY(g,L,W,R,Y,y0,y1,v=>"$"+Math.round(v/1000)+"K");
+  g.push(`<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="${mu}"/>`);
+  days.forEach((d,i)=>{if(W>=520||i%2===0)g.push(`<text x="${X(d)}" y="${H-B+17}" text-anchor="middle" font-size="11.5" fill="${mu}">${d}</text>`)});
+  g.push(`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle" font-size="11.5" fill="${mu}">Day of month</text>`);
+  g.push(`<text transform="translate(12 ${(Tp+H-B)/2}) rotate(-90)" text-anchor="middle" font-size="11.5" fill="${mu}">Cumulative spend</text>`);
+  const yc=Math.max(Y(P.ceil),Tp);
+  g.push(`<rect x="${L}" y="${Tp}" width="${W-L-R}" height="${yc-Tp}" fill="${css('--bad')}" opacity=".07"/><text x="${L+8}" y="${Tp+16}" font-size="11.5" font-weight="600" fill="${css('--bad')}">Over cap</text>`);
+  g.push(`<polygon fill="${css('--acc')}" opacity=".10" points="${X(20)},${H-B} ${plan.map((v,i)=>X(days[i])+","+Y(v)).join(" ")} ${X(30)},${H-B}"/>`);
+  g.push(`<line x1="${L}" x2="${W-R}" y1="${Y(P.ceil)}" y2="${Y(P.ceil)}" stroke="${ink}" stroke-dasharray="4 4"/>`);
+  const pl=(a,col)=>`<polyline fill="none" stroke="${col}" stroke-width="2.5" points="${a.map((v,i)=>X(days[i])+","+Y(v)).join(" ")}"/>`;
+  g.push(pl(pace,css('--bad')),pl(plan,css('--acc')));
+  if(W>=520){const k=v=>"$"+(v/1000).toFixed(1)+"K";
+    let yp=Y(pace[10]),yc=Y(P.ceil),yl=Y(plan[10]);
+    if(Math.abs(yc-yl)<14){yl=yc+14}if(Math.abs(yc-yp)<14){yp=yc-14}
+    g.push(`<text x="${W-R+8}" y="${yp+4}" font-size="11.5" font-weight="600" fill="${css('--bad')}">Run-rate ${k(pace[10])}</text>`);
+    g.push(`<text x="${W-R+8}" y="${yc+4}" font-size="11.5" fill="${ink}">Cap ${k(P.ceil)}</text>`);
+    g.push(`<text x="${W-R+8}" y="${yl+4}" font-size="11.5" font-weight="600" fill="${css('--acc')}">Plan ${k(plan[10])}</text>`);}
+  s.innerHTML=g.join("");
+}
+function render(){
+  INS.forEach(([k,,,,,f])=>{$("i_"+k).value=P[k];$("v_"+k).textContent=f(P[k])});
+  $("i_today").checked=P.today;$("i_repair").checked=P.repair;$("t").value=Math.round(T*100);
+  const m=model(T),e=model(0),okS=m.spend<=P.ceil,okC=m.cpb<=P.tgt;
+  $("kSpend").textContent=usd(m.spend);$("kSpend").parentElement.className="kpi "+(okS?"good":"warn");$("kCost").parentElement.className="kpi "+(okC?"good":"warn");
+  $("kSpendS").innerHTML=`<span class="${okS?"ok":"bad"}">${okS?"Within cap":"Over cap"}</span> · cap ${usd(P.ceil)}`;
+  $("kCost").textContent=usd(m.cpb,2);
+  $("kCostS").innerHTML=`<span class="${okC?"ok":"bad"}">${okC?"Within target":"Over target"}</span> · target ${usd(P.tgt,2)}`;
+  $("kBuy").textContent=Math.round(m.buyers).toLocaleString();
+  $("kBuyS").textContent=`MTD (days 1–20): ${BUY0.toLocaleString()}`;
+  $("kDaily").textContent=usd(m.tot);$("kDay").textContent=21+m.old;
+  $("kDailyS").textContent=`Available ${usd(m.avail)} · current ${usd(SUMB)}`;
+  const db=Math.round(m.buyers-e.buyers),dc=m.cpb-e.cpb,dr=m.rev-e.rev;
+  $("delta").innerHTML=`<span>Reallocation <b>${Math.round(T*100)}%</b></span><span>Δ vs pro-rata cut:</span><span>New customers <b class="${db>=0?"pos":"neg"}">${db>=0?"+":"−"}${Math.abs(db)}</b></span><span>Paid CAC <b class="${dc<=0?"pos":"neg"}">${dc>0?"+":""}${usd(dc,2)}</b></span><span>Attributed revenue <b class="${dr>=0?"pos":"neg"}">${dr>=0?"+":""}${usd(Math.round(dr))}</b></span>`;
+  $("tLev").innerHTML=[0,.25,.5,.75,1].map(k=>{const q=model(k);return `<tr class="${Math.abs(k-T)<.125?"hi":""}"><td>${Math.round(k*100)}%</td><td>${usd(q.spend)}</td><td>${Math.round(q.buyers).toLocaleString()}</td><td>${usd(q.cpb,2)}</td><td>${verdict(q.spend,q.cpb)}</td></tr>`}).join("");
+  const mx=Math.max(...C.map(c=>c.b),...m.al);
+  $("tb").innerHTML=C.map((c,i)=>{const p=Math.round(m.al[i]);return `<tr><td>${c.n}</td><td><span class="pill ${c.m?"amb":""}" style="${c.m?"":"background:light-dark(#e3ecfa,#1a2742);color:var(--acc)"}">${c.m?"Floor":"Growth"}</span></td><td>${usd(m.cost[i],2)}</td><td>${(c.r/c.s).toFixed(1)}x</td><td>${usd(c.b)}</td><td><div class="trk"><i style="width:${c.b/mx*100}%"></i><b style="width:${p/mx*100}%;background:var(${c.m?"--amb":"--acc"})"></b></div></td><td>${usd(p)}</td><td>${usd(p-c.b)}</td><td>${(m.al[i]/m.cost[i]).toFixed(1)}</td></tr>`}).join("");
+  const at=Math.round(m.al.reduce((a,v)=>a+v,0));
+  $("tf").innerHTML=`<tr><td>Total</td><td></td><td>${usd(m.cpb,2)}</td><td></td><td>${usd(SUMB)}</td><td></td><td>${usd(at)}</td><td>${usd(at-SUMB)}</td><td>${m.al.reduce((a,v,i)=>a+v/m.cost[i],0).toFixed(1)}</td></tr>`;
+  let cu=SPENT;
+  $("tDay").innerHTML=[...Array(11)].map((_,i)=>{const d=20+i;if(d>20)cu+=(d<=20+m.old?SUMB:m.tot);return `<tr class="${d===30?"hi":""}"><td>${d}</td><td>${usd(SPENT+SUMB*(d-20))}</td><td>${usd(cu)}</td><td>${usd(P.ceil-cu)}</td></tr>`}).join("");
+  const hold={spend:SPENT+SUMB*(DAYS-EL),buyers:BUY0+(DAYS-EL)*C.reduce((a,c)=>a+c.f/c.s*c.b,0),rev:(DAYS-EL)*C.reduce((a,c)=>a+c.b*c.r/c.s,0)};hold.cpb=hold.spend/hold.buyers;
+  const pz=model(1,{"DS-101":0,"WD-201":0,"DS-103":0}),r1=model(1);
+  $("tOpt").innerHTML=[["A. Hold budgets",SUMB,hold],["B. Pro-rata cut",e.tot,e],["C. Reallocate (recommended)",r1.tot,r1],["D. Pause Brand and PMax",pz.tot,pz]]
+   .map(([n,dl,q],i)=>{const rv=q.rev+(q.old?C.reduce((a,c)=>a+c.b*c.r/c.s,0):0);return `<tr class="${i===2?"hi":""}"><td>${n}</td><td>${usd(dl)}</td><td>${usd(q.spend)}</td><td>${usd(P.ceil-q.spend)}</td><td>${Math.round(q.buyers).toLocaleString()}</td><td>${usd(q.cpb,2)}</td><td>${usd(Math.round(i===0?q.rev:rv))}</td><td>${verdict(q.spend,q.cpb)}</td></tr>`}).join("");
+  drawCurve();drawPath(m);
+}
+INS.forEach(([k])=>$("i_"+k).addEventListener("input",ev=>{P[k]=+ev.target.value;render()}));
+$("i_today").addEventListener("change",ev=>{P.today=ev.target.checked;render()});
+$("i_repair").addEventListener("change",ev=>{P.repair=ev.target.checked;render()});
+$("t").addEventListener("input",ev=>{T=ev.target.value/100;render()});
+$("reset").addEventListener("click",()=>{P={...D0};T=1;render()});
+let raf=null;
+$("play").addEventListener("click",()=>{
+  if(raf)cancelAnimationFrame(raf);
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){T=1;render();return}
+  const st=performance.now(),dur=3000;T=0;
+  const step=now=>{const k=Math.min(1,(now-st)/dur);T=k<.5?2*k*k:1-(-2*k+2)**2/2;render();raf=k<1?requestAnimationFrame(step):null};
+  raf=requestAnimationFrame(step);
+});
+const ro1=new ResizeObserver(drawCurve);ro1.observe($("f1"));
+const ro2=new ResizeObserver(()=>drawPath(model(T)));ro2.observe($("f2"));
+new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+render();
+}
+</script>
+</body>
+</html>
